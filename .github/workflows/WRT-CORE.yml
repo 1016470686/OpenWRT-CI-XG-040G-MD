@@ -150,7 +150,7 @@ jobs:
           if ${{steps.check-cache.outputs.cache-hit != 'true'}}; then
             CACHE_LIST=$(gh cache list --key "$WRT_CONFIG-$WRT_INFO" | cut -f 1)
             for CACHE_KEY in $CACHE_LIST; do
-              gh cache delete $CACHE_KEY
+              gh cache delete $CACHE_KEY || echo "cache delete skipped (permission/network)"
             done
 
             echo "caches cleanup done!"
@@ -161,6 +161,25 @@ jobs:
           cd ./wrt/
 
           ./scripts/feeds update -a
+
+          # 2026-12-20 immortalwrt/packages 移除了 lang/rust，而 pon_userspace 的
+          # airoha-pon-daemons(0.3.0, Rust) 需要 rust-package.mk。
+          # 必须在 feeds install 之前补回，否则索引里没有 rust/pon-daemons，
+          # 编译会退回 Runner 自带的 rustup 工具链并报 E0463。
+          # 上游解决后本段自动跳过。
+          if [ ! -f feeds/packages/lang/rust/rust-package.mk ]; then
+            echo "restoring feeds/packages/lang/rust (immortalwrt pre-removal snapshot)"
+            RUST_TMP=$(mktemp -d)
+            git init -q "$RUST_TMP"
+            git -C "$RUST_TMP" remote add origin https://github.com/immortalwrt/packages.git
+            git -C "$RUST_TMP" fetch -q --depth=1 origin 1d995816576cf8a10194ef8bb39b626c0d437cd0
+            git -C "$RUST_TMP" checkout -q FETCH_HEAD -- lang/rust
+            mkdir -p feeds/packages/lang
+            cp -rf "$RUST_TMP/lang/rust" feeds/packages/lang/
+            rm -rf "$RUST_TMP"
+            ./scripts/feeds update -i
+          fi
+
           ./scripts/feeds install -a
 
       - name: Custom Packages
