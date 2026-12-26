@@ -104,25 +104,9 @@ UPDATE_PACKAGE "luci-app-natmapt" "muink/luci-app-natmapt" "master"
 UPDATE_PACKAGE "natmapt" "muink/openwrt-natmapt" "master"
 UPDATE_PACKAGE "luci-app-socat" "chenmozhijin/luci-app-socat" "main"
 
-# ---- 2026-12-20 immortalwrt/packages 移除了 lang/rust（3a9f8b5d），而
-# pon_userspace 的 airoha-pon-daemons 是 Rust 包，需要 rust-package.mk，
-# 缺了会在编译约 48 分钟后报 "No rule to make target rust-package.mk"。
-# 这里从移除前的最后一个提交（rust 1.96.1，11-28 那次成功构建用的就是它）
-# 把 lang/rust 补回 packages feed，并重新 feeds install 建立软链。
-# 上游解决（pbs05 自带 shim 或 immortalwrt 恢复）后本段自动跳过。
-if [ ! -f "../feeds/packages/lang/rust/rust-package.mk" ]; then
-	echo "restoring feeds/packages/lang/rust (immortalwrt pre-removal snapshot)"
-	RUST_TMP=$(mktemp -d)
-	git init -q "$RUST_TMP"
-	git -C "$RUST_TMP" remote add origin https://github.com/immortalwrt/packages.git
-	git -C "$RUST_TMP" fetch -q --depth=1 origin 1d995816576cf8a10194ef8bb39b626c0d437cd0
-	git -C "$RUST_TMP" checkout -q FETCH_HEAD -- lang/rust
-	mkdir -p ../feeds/packages/lang
-	cp -rf "$RUST_TMP/lang/rust" ../feeds/packages/lang/
-	rm -rf "$RUST_TMP"
-	(cd .. && ./scripts/feeds install -a -p packages >/dev/null 2>&1)
-	echo "lang/rust restored"
-fi
+# ---- lang/rust 补回逻辑已挪到 WRT-CORE.yml 的 Update Feeds 步骤 ----
+# （必须在 feeds install 之前完成，否则包索引里没有 rust，编译会退回
+#   Runner 自带的 rustup 工具链并报 E0463: can't find crate for `core`）
 
 # PON 状态卡片：原始出处是 bingoguo93/immortalwrt 的 6.18 分支
 # 里的 package/user/luci-app-pon-status（他自己写的，没有公开仓库），
